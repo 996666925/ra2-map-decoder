@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "ra2-map-decoder"
+version = "0.1.0"
+
+[dependencies]
+chardetng = "1.0.0"
+eframe = "0.37.0"
+encoding_rs = "0.8.44"
+rfd = "0.18.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "z"
+panic = "abort"
+strip = true

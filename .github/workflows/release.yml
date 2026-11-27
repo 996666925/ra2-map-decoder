@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build & Publish
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check tag matches Cargo.toml version
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $manifest = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $manifest) { Write-Error "Cargo.toml has no version"; exit 1 }
+          $version = $manifest.Matches[0].Groups[1].Value
+          $expected = "v$version"
+          if ($tag -ne $expected) {
+            Write-Error "Tag '$tag' does not match Cargo.toml version ('$expected')"
+            exit 1
+          }
+          Write-Host "Releasing $version"
+
+      - name: Test
+        run: cargo test --all-targets --locked
+
+      - name: Build (release)
+        run: cargo build --release --locked
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $staging = "ra2-map-decoder-$env:GITHUB_REF_NAME-windows-x64"
+          New-Item -ItemType Directory -Path $staging -Force | Out-Null
+          Copy-Item "target/release/ra2-map-decoder.exe" $staging
+          Compress-Archive -Path "$staging/*" -DestinationPath "$staging.zip" -CompressionLevel Optimal
+          Get-ChildItem *.zip | Select-Object Name, Length
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          files: |
+            ra2-map-decoder-*-windows-x64.zip
+            target/release/ra2-map-decoder.exe
+          generate_release_notes: true
+          fail_on_unmatched_files: true
